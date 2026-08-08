@@ -150,6 +150,10 @@ table.insert(conns, Plots.DescendantAdded:Connect(function(d)
 end))
 table.insert(conns, Plots.ChildAdded:Connect(function() task.defer(scan) end))
 _G.__NextBaseCleanup = function()
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	if anchor then anchor:Destroy() end
+	_G.__NextBaseCleanup = nil
+end
 
 
 local Plots = workspace:WaitForChild("Plots")
@@ -260,7 +264,3 @@ Plots.ChildAdded:Connect(function(plot)
 	task.spawn(watch, plot)
 	rebuild()
 end)
-	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-	if anchor then anchor:Destroy() end
-	_G.__NextBaseCleanup = nil
-end
