@@ -1,0 +1,266 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local LP = Players.LocalPlayer
+
+-- ========== HOLD INFINITE JUMP ONLY ==========
+local infJumpEnabled = true  -- Always on
+local infJumpMode = "hold"   -- Hold mode only
+
+-- Infinite Jump (Hold Mode)
+UIS.JumpRequest:Connect(function()
+    local char = LP.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if root then
+        root.Velocity = Vector3.new(root.Velocity.X, 55, root.Velocity.Z)
+    end
+end)
+
+RunService.Heartbeat:Connect(function()
+    local char = LP.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    
+    -- Hold jump to keep jumping
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local jumpHeld = UIS:IsKeyDown(Enum.KeyCode.Space) or (hum and hum.Jump == true)
+    if jumpHeld and root.Velocity.Y < 30 then
+        root.Velocity = Vector3.new(root.Velocity.X, 55, root.Velocity.Z)
+    end
+    
+    -- Fall speed limit
+    if root.Velocity.Y < -120 then
+        root.Velocity = Vector3.new(root.Velocity.X, -120, root.Velocity.Z)
+    end
+end)
+
+print("Hold Infinite Jump loaded - Hold Space to jump repeatedly!")
+
+
+if _G.__NextBaseCleanup then pcall(_G.__NextBaseCleanup) end
+local Plots = workspace:WaitForChild("Plots")
+local BASE_POSITIONS = {
+	Vector3.new(-342.439, 10.399, 113.107),
+	Vector3.new(-342.439, 10.465,   6.107),
+	Vector3.new(-476.752, 10.465, 114.107),
+	Vector3.new(-476.752, 10.465,   7.107),
+	Vector3.new(-342.440, 10.464, 220.107),
+	Vector3.new(-476.752, 10.465, 221.107),
+	Vector3.new(-342.439, 10.465,-100.893),
+	Vector3.new(-476.752, 10.465, -99.893),
+}
+local MATCH_TOL = 6
+local EMPTY_TEXT = "Empty Base"
+local ARROW = utf8.char(0x2B07)
+local function baseIndexFor(model)
+	local ok, cf = pcall(function() return (model:GetBoundingBox()) end)
+	if not ok then return nil end
+	local p, bestI, bestD = cf.Position
+	for i, bp in ipairs(BASE_POSITIONS) do
+		local dx, dz = p.X - bp.X, p.Z - bp.Z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if not bestD or d < bestD then bestI, bestD = i, d end
+	end
+	return (bestD and bestD <= MATCH_TOL) and bestI or nil
+end
+local bases = {}
+local connected = {}
+local conns = {}
+local anchor = Instance.new("Part")
+anchor.Name = "__NextBaseAnchor"
+anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = true, false, false, false
+anchor.Transparency = 1
+anchor.Size = Vector3.new(1, 1, 1)
+anchor.Parent = workspace
+local bb = Instance.new("BillboardGui")
+bb.Name = "NextBaseBillboard"
+bb.Adornee = anchor
+bb.Size = UDim2.fromScale(32, 13)
+bb.StudsOffset = Vector3.new(0, 10, 0)
+bb.MaxDistance = math.huge
+bb.AlwaysOnTop = true
+bb.LightInfluence = 0
+bb.Enabled = false
+bb.Parent = anchor
+local top = Instance.new("TextLabel", bb)
+top.BackgroundTransparency = 1
+top.AnchorPoint = Vector2.new(0.5, 0.5)
+top.Position = UDim2.fromScale(0.5, 0.30)
+top.Size = UDim2.fromScale(0.95, 0.50)
+top.Font = Enum.Font.GothamBlack
+top.Text = ARROW .. "  NEXT  " .. ARROW
+top.TextScaled = true
+top.TextColor3 = Color3.fromRGB(46, 230, 92)
+top.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+top.TextStrokeTransparency = 0
+local bottom = Instance.new("TextLabel", bb)
+bottom.BackgroundTransparency = 1
+bottom.AnchorPoint = Vector2.new(0.5, 0.5)
+bottom.Position = UDim2.fromScale(0.5, 0.72)
+bottom.Size = UDim2.fromScale(0.95, 0.42)
+bottom.Font = Enum.Font.GothamBlack
+bottom.Text = "EMPTY BASE"
+bottom.TextScaled = true
+bottom.TextColor3 = Color3.fromRGB(255, 255, 255)
+bottom.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+bottom.TextStrokeTransparency = 0
+local function isEmpty(label)
+	return (label.Text:gsub("^%s+", ""):gsub("%s+$", "")) == EMPTY_TEXT
+end
+local function recompute()
+	local targetIdx
+	for i = 1, #BASE_POSITIONS do
+		local b = bases[i]
+		if b and b.label and isEmpty(b.label) then targetIdx = i break end
+	end
+	if targetIdx then
+		anchor.CFrame = bases[targetIdx].cf
+		bb.Enabled = true
+	else
+		bb.Enabled = false
+	end
+end
+local function connectLabel(label)
+	if connected[label] then return end
+	connected[label] = true
+	table.insert(conns, label:GetPropertyChangedSignal("Text"):Connect(recompute))
+end
+local function scan()
+	for _, plot in ipairs(Plots:GetChildren()) do
+		local sign  = plot:FindFirstChild("PlotSign")
+		local model = sign and sign:FindFirstChild("Model")
+		local gui   = sign and sign:FindFirstChild("SurfaceGui")
+		local fr    = gui and gui:FindFirstChild("Frame")
+		local label = fr and fr:FindFirstChild("TextLabel")
+		if model and label then
+			local idx = baseIndexFor(model)
+			if idx then
+				bases[idx] = { label = label, cf = (select(1, model:GetBoundingBox())) }
+				connectLabel(label)
+			end
+		end
+	end
+	recompute()
+end
+scan()
+table.insert(conns, Plots.DescendantAdded:Connect(function(d)
+	if d:IsA("TextLabel") then task.defer(scan) end
+end))
+table.insert(conns, Plots.ChildAdded:Connect(function() task.defer(scan) end))
+_G.__NextBaseCleanup = function()
+
+
+local Plots = workspace:WaitForChild("Plots")
+local COLOR = Color3.fromRGB(55, 185, 255)
+local FLOOR_TOL, DEDUP_R = 8, 10
+local old = workspace:FindFirstChild("__PodiumMarkers")
+if old then old:Destroy() end
+local holder = Instance.new("Folder")
+holder.Name = "__PodiumMarkers"
+holder.Parent = workspace
+local function baseBounds(slot)
+	local target = slot:FindFirstChild("Base") or slot
+	if target:IsA("Model") then
+		local ok, cf, sz = pcall(function() return target:GetBoundingBox() end)
+		if ok then return cf, sz end
+	elseif target:IsA("BasePart") then
+		return target.CFrame, target.Size
+	end
+end
+local function makeBox(cf, size)
+	local a = Instance.new("Part")
+	a.Anchored = true
+	a.CanCollide = false
+	a.CanQuery = false
+	a.CanTouch = false
+	a.Transparency = 1
+	a.Size = size
+	a.CFrame = cf
+	a.Parent = holder
+	local b = Instance.new("SelectionBox")
+	b.Adornee = a
+	b.Color3 = COLOR
+	b.SurfaceColor3 = COLOR
+	b.LineThickness = 0.06
+	b.Transparency = 0
+	b.SurfaceTransparency = 0.82
+	b.Parent = a
+end
+local function floorOffsets()
+	local best
+	for _, plot in ipairs(Plots:GetChildren()) do
+		local pods = plot:FindFirstChild("AnimalPodiums")
+		if pods then
+			local ys = {}
+			for _, sl in ipairs(pods:GetChildren()) do
+				local cf = baseBounds(sl)
+				if cf then ys[#ys + 1] = cf.Position.Y end
+			end
+			table.sort(ys)
+			local lv = {}
+			for _, y in ipairs(ys) do
+				local f = false
+				for _, l in ipairs(lv) do if math.abs(l - y) <= FLOOR_TOL then f = true break end end
+				if not f then lv[#lv + 1] = y end
+			end
+			if not best or #lv > #best then best = lv end
+		end
+	end
+	local offs = {}
+	if best and #best >= 2 then for i = 2, #best do offs[#offs + 1] = best[i] - best[1] end end
+	return offs
+end
+local function build()
+	for _, c in ipairs(holder:GetChildren()) do c:Destroy() end
+	local offs = floorOffsets()
+	for _, plot in ipairs(Plots:GetChildren()) do
+		local pods = plot:FindFirstChild("AnimalPodiums")
+		if pods then
+			local slots, live, minY = {}, {}, math.huge
+			for _, sl in ipairs(pods:GetChildren()) do
+				local cf, sz = baseBounds(sl)
+				if cf then
+					slots[#slots + 1] = { cf = cf, sz = sz }
+					live[#live + 1] = cf.Position
+					minY = math.min(minY, cf.Position.Y)
+				end
+			end
+			for _, s in ipairs(slots) do makeBox(s.cf, s.sz) end
+			for _, s in ipairs(slots) do
+				if s.cf.Position.Y <= minY + FLOOR_TOL then
+					for _, dy in ipairs(offs) do
+						local up = s.cf + Vector3.new(0, dy, 0)
+						local exists = false
+						for _, lp in ipairs(live) do if (lp - up.Position).Magnitude <= DEDUP_R then exists = true break end end
+						if not exists then makeBox(up, s.sz) end
+					end
+				end
+			end
+		end
+	end
+end
+build()
+local pending = false
+local function rebuild()
+	if pending then return end
+	pending = true
+	task.delay(0.4, function() pending = false build() end)
+end
+local function watch(plot)
+	local pods = plot:WaitForChild("AnimalPodiums", 20)
+	if pods then
+		pods.ChildAdded:Connect(rebuild)
+		pods.ChildRemoved:Connect(rebuild)
+	end
+end
+for _, plot in ipairs(Plots:GetChildren()) do task.spawn(watch, plot) end
+Plots.ChildAdded:Connect(function(plot)
+	task.spawn(watch, plot)
+	rebuild()
+end)
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	if anchor then anchor:Destroy() end
+	_G.__NextBaseCleanup = nil
+end
